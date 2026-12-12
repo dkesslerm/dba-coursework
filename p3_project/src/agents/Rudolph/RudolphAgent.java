@@ -2,12 +2,12 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
  * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
  */
-package agents;
+package agents.Rudolph;
 
 /**
  *
  * @author flavi
  */
-public class Rudolph {
+public class RudolphAgent {
     // Comunicate with SearchAgent and DBA Lab
 }
