@@ -32,6 +32,9 @@ public class SearchAgentBehaviour extends Behaviour {
     private Position target;
     private int moves = 0;
 
+    // Network errors in a row during the navigation
+    private int errors = 0;
+
     public SearchAgentBehaviour(Agent agent, SearchAgentEnvironment env, GridPolicy policy) {
         super(agent);
         this.env = env;
@@ -45,7 +48,15 @@ public class SearchAgentBehaviour extends Behaviour {
                 case 0 -> startMission();
                 case 1 -> navigate();
             }
+            errors = 0;
         } catch (Exception e) {
+            // While moving, a lost answer is not fatal: the next cycle reads the position again,
+            // so we see if the last move was applied and never replay it blindly
+            if (step == 1 && errors < 3) {
+                errors++;
+                System.out.println("Searcher network error, trying again : " + e.getMessage());
+                return;
+            }
             System.out.println("Searcher error : " + e.getMessage());
             finish();
         }

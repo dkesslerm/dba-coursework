@@ -6,7 +6,7 @@ Four JADE agents have to rescue 8 reindeer on a grid and bring them back to Sant
 
 The mission is a success when the run ends with `SUCCEEDED` / `RESCUE_DELIVERED` and Santa answers `HoHoHo!`.
 
-M1 (100x100) is done: run 4839, 375 moves, 45 energy left.
+M1 (100x100) is done: run 4842, 375 moves, 45 energy left.
 
 ## How to run it
 
@@ -143,5 +143,5 @@ The walls found by the bumpers are saved in a map for the whole run, so what we 
 
 - M2 and M3 not tested yet. A* from scratch at every step and 4 HTTP calls per move will probably be too slow on big maps.
 - Energy is read but not used to decide anything.
-- Lost answers (503) are not handled.
+- Lost answers (network error or 503) are only handled while the searcher moves: it reads its position again and goes on (3 tries max). Not for Rudolph's and Santa's actions.
 - If one agent stops, the others keep waiting until the run expires.
