@@ -11,7 +11,7 @@ public class GridPolicy {
     Only change from P2: cells with negative coordinates are skipped, since the grid starts at 0.
     */
 
-    // Action codes
+    // Action codes sent to DBA Lab
     public static final String ACTION_NORTH = "grid.move.north";
     public static final String ACTION_EAST = "grid.move.east";
     public static final String ACTION_SOUTH = "grid.move.south";
@@ -19,9 +19,7 @@ public class GridPolicy {
 
     // Returns the action code of the first move of the shortest path known so far
     public String decide(Position current, Position target, Map<Position, Boolean> known) {
-        if (current.equals(target)) {
-            throw new RuntimeException(current + " equals " + target + " already!");
-        }
+        // Open list: best f = g + h first, then the smallest g
         PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingInt(Node::f).thenComparingInt(Node::g));
         Node currentAstarNode = new Node(current, 0, manhattan(current, target), null);
         Set<Position> closed = new HashSet<>();

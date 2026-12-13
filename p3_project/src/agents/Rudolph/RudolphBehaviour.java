@@ -33,7 +33,6 @@ public class RudolphBehaviour extends Behaviour {
             switch (step) {
                 case 0 -> waitForRunId();
                 case 1 -> waitForArrival();
-                default -> finish();
             }
         } catch (Exception e) {
             System.out.println("Rudolph error : " + e.getMessage());
@@ -43,6 +42,7 @@ public class RudolphBehaviour extends Behaviour {
 
     // Step 0: the search agent gives the runId, Rudolph activates the first objective
     private void waitForRunId() throws Exception {
+        // Only a REQUEST can start the dialogue
         lastMessage = myAgent.blockingReceive(MessageTemplate.MatchPerformative(ACLMessage.REQUEST));
         System.out.println("Rudolph received: " + lastMessage.getContent());
 
@@ -54,6 +54,7 @@ public class RudolphBehaviour extends Behaviour {
             return;   // stays at step 0
         }
 
+        // "runId=4839" -> "4839"
         env.join(text.substring("runId=".length()).trim());
         if (env.first()) {
             sendObjective();
@@ -65,6 +66,7 @@ public class RudolphBehaviour extends Behaviour {
 
     // Step 1: the search agent is on the reindeer, Rudolph confirms it
     private void waitForArrival() throws Exception {
+        // Same conversation as the runId message ("reindeer")
         lastMessage = myAgent.blockingReceive(
                 MessageTemplate.MatchConversationId(lastMessage.getConversationId()));
         System.out.println("Rudolph received: " + lastMessage.getContent());
@@ -77,6 +79,7 @@ public class RudolphBehaviour extends Behaviour {
             return;   // stays at step 1
         }
 
+        // Rudolph confirms the id he sent himself, not one written by the search agent
         if (env.confirm(current.id())) {
             sendObjective();
             if (current.kind().equals("CABIN")) {
@@ -89,6 +92,7 @@ public class RudolphBehaviour extends Behaviour {
 
     // Reads the active objective and sends it to the search agent
     private void sendObjective() throws Exception {
+        // After FIRST or CONFIRM, DBA Lab holds the new active objective
         current = env.readObjective();
         ACLMessage reply = lastMessage.createReply(ACLMessage.INFORM);
         reply.setContent(current.toMessage());

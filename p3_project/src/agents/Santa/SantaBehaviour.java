@@ -29,7 +29,6 @@ public class SantaBehaviour extends Behaviour {
             switch (step) {
                 case 0 -> waitForVolunteer();
                 case 1 -> waitForDelivery();
-                default -> finish();
             }
         } catch (Exception e) {
             System.out.println("Santa error : " + e.getMessage());
@@ -49,26 +48,27 @@ public class SantaBehaviour extends Behaviour {
             return;   // stays at step 0
         }
 
+        // The run is created only now, when a volunteer is here.
+        // The validation is a random draw: if it is rejected, the run fails
         env.start();
-        ACLMessage reply;
         if (env.validate()) {
-            reply = proposal.createReply(ACLMessage.ACCEPT_PROPOSAL);
+            ACLMessage reply = proposal.createReply(ACLMessage.ACCEPT_PROPOSAL);
             reply.setContent("Hyvää joulua Accepted runId=" + env.getRunId() + ". Nähdään pian");
+            myAgent.send(reply);
+            System.out.println("Santa answered: " + reply.getContent());
             step = 1;
         } else {
-            reply = proposal.createReply(ACLMessage.REJECT_PROPOSAL);
+            ACLMessage reply = proposal.createReply(ACLMessage.REJECT_PROPOSAL);
             reply.setContent("Hyvää joulua Rejected " + env.getLastReason() + ". Nähdään pian");
-            finished = true;
-        }
-        myAgent.send(reply);
-        System.out.println("Santa answered: " + reply.getContent());
-        if (finished) {
-            myAgent.doDelete();
+            myAgent.send(reply);
+            System.out.println("Santa answered: " + reply.getContent());
+            finish();
         }
     }
 
     // Step 1: the search agent says it is at the cabin, Santa asks DBA Lab to check it
     private void waitForDelivery() throws Exception {
+        // Same conversation as the proposal ("rescue-mission")
         ACLMessage msg = myAgent.blockingReceive(
                 MessageTemplate.MatchConversationId(proposal.getConversationId()));
         System.out.println("Santa received: " + msg.getContent());

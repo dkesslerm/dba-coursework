@@ -43,7 +43,7 @@ public class RudolphEnvironment {
         System.out.println("Rudolph joined run " + runId);
     }
 
-    // Actuator: activates the first destination
+    // Activates the first destination
     public boolean first() throws Exception {
         JsonObject request = new JsonObject();
         request.addProperty("kind", "FIRST");
@@ -51,7 +51,7 @@ public class RudolphEnvironment {
         return lastActionStatus.equals("APPLIED") && lastStatus.equals("ACTIVE");
     }
 
-    // Actuator: confirms the pickup of a reindeer and activates the next destination
+    // Confirms the pickup of a reindeer and activates the next destination
     public boolean confirm(int objectiveId) throws Exception {
         JsonObject request = new JsonObject();
         request.addProperty("kind", "CONFIRM");
@@ -60,14 +60,10 @@ public class RudolphEnvironment {
         return lastActionStatus.equals("APPLIED") && lastStatus.equals("ACTIVE");
     }
 
-    // Sensor: reads the active objective
+    // Sensor: reads the active objective (always after FIRST, so never NONE)
     public Objective readObjective() throws Exception {
         JsonObject value = client.readSensor(runId, agentTypeId, "grid.rescue.objective");
-        String kind = value.get("kind").getAsString();
-        if (kind.equals("NONE")) {
-            return new Objective(kind, -1, -1, -1);
-        }
-        return new Objective(kind,
+        return new Objective(value.get("kind").getAsString(),
                 value.get("id").getAsInt(),
                 value.get("x").getAsInt(),
                 value.get("y").getAsInt());
@@ -81,6 +77,7 @@ public class RudolphEnvironment {
         JsonObject control = response.getAsJsonObject("control");
         lastStatus = control.get("runStatus").getAsString();
         JsonElement reason = control.get("reasonCode");
+        // reasonCode is null while nothing special happens
         lastReason = (reason == null || reason.isJsonNull()) ? "-" : reason.getAsString();
 
         System.out.println("Rudolph next-objective " + request + " -> " + lastActionStatus

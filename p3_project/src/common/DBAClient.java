@@ -26,7 +26,6 @@ public class DBAClient {
 
     // ===== HTTP (same as P2) =====
 
-    // Sends a GET request
     private String get(String path) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(api + path))
@@ -36,7 +35,7 @@ public class DBAClient {
         return send(request);
     }
 
-    // Sends a POST request, with or without a JSON body
+    // jsonBody is null when the request has no body (sensors, close)
     private String post(String path, String jsonBody) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(api + path))
@@ -50,7 +49,7 @@ public class DBAClient {
         return send(builder.build());
     }
 
-    // Sends the request and checks the HTTP status
+    // Any status other than 2xx becomes an exception
     private String send(HttpRequest request) throws Exception {
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
@@ -64,23 +63,13 @@ public class DBAClient {
         return JsonParser.parseString(json).getAsJsonObject();
     }
 
-    // ===== Challenges =====
+    // ===== Challenge and run =====
 
-    // All the challenges available
-    public String getChallenges() throws Exception {
-        return get("/challenges");
-    }
-
-    // Details of one challenge, including its list of agents (roles)
-    public JsonObject getChallenge(long challengeId) throws Exception {
+    // The agentTypeId of a role (SANTA, PRINCIPAL or RUDOLPH): it changes from one map to another
+    public String findAgentTypeId(long challengeId, String roleCode) throws Exception {
         JsonObject root = parse(get("/challenges/" + challengeId));
         // The details may come directly or inside a "challenge" object
-        return root.has("challenge") ? root.getAsJsonObject("challenge") : root;
-    }
-
-    // The agentTypeId of a role (SANTA, PRINCIPAL or RUDOLPH) in a challenge
-    public String findAgentTypeId(long challengeId, String roleCode) throws Exception {
-        JsonObject challenge = getChallenge(challengeId);
+        JsonObject challenge = root.has("challenge") ? root.getAsJsonObject("challenge") : root;
         for (JsonElement element : challenge.getAsJsonArray("agents")) {
             JsonObject agent = element.getAsJsonObject();
             if (agent.get("roleCode").getAsString().equals(roleCode)) {
@@ -90,8 +79,6 @@ public class DBAClient {
         throw new Exception("No role " + roleCode + " in challenge " + challengeId);
     }
 
-    // ===== Runs =====
-
     // Starts a run (only Santa does it) and returns its runId
     public String startRun(long challengeId) throws Exception {
         JsonObject body = new JsonObject();
@@ -100,35 +87,20 @@ public class DBAClient {
         return root.getAsJsonObject("control").get("runId").getAsString();
     }
 
-    // Current state of a run, also available after it ends
-    public JsonObject getRun(String runId) throws Exception {
-        return parse(get("/runs/" + runId));
-    }
-
     // Abandons an active run
     public void closeRun(String runId) throws Exception {
         post("/runs/" + runId + "/close", null);
     }
 
-    // ===== Operations of one participant =====
-
-    // Common prefix: /runs/{runId}/agents/{agentTypeId}
-    private String participant(String runId, String agentTypeId) {
-        return "/runs/" + runId + "/agents/" + agentTypeId;
-    }
+    // ===== Operations of one participant: /runs/{runId}/agents/{agentTypeId}/... =====
 
     // Reads one sensor and returns its value
     public JsonObject readSensor(String runId, String agentTypeId, String sensorId) throws Exception {
-        String json = post(participant(runId, agentTypeId) + "/perceptions/" + sensorId, null);
+        String json = post("/runs/" + runId + "/agents/" + agentTypeId + "/perceptions/" + sensorId, null);
         return parse(json).getAsJsonObject("value");
     }
 
-    // Sends an action without a request (moves, validate, deliver)
-    public JsonObject sendAction(String runId, String agentTypeId, String actionCode) throws Exception {
-        return sendAction(runId, agentTypeId, actionCode, null);
-    }
-
-    // Sends an action with a request (Rudolph: FIRST, CONFIRM).
+    // Sends an action. request is null except for Rudolph (FIRST, CONFIRM).
     // Returns the whole response: actionId, actionStatus, reasonCode and control
     public JsonObject sendAction(String runId, String agentTypeId, String actionCode,
                                  JsonObject request) throws Exception {
@@ -137,20 +109,10 @@ public class DBAClient {
         if (request != null) {
             body.add("request", request);
         }
-        JsonObject root = parse(post(participant(runId, agentTypeId) + "/actions", body.toString()));
+        JsonObject root = parse(post("/runs/" + runId + "/agents/" + agentTypeId + "/actions", body.toString()));
         if (!root.get("actionStatus").getAsString().equals("APPLIED")) {
             System.out.println("Action rejected : " + root.get("reasonCode"));
         }
         return root;
-    }
-
-    // An action already recorded for this participant (if a response was lost)
-    public JsonObject getAction(String runId, String agentTypeId, long actionId) throws Exception {
-        return parse(get(participant(runId, agentTypeId) + "/actions/" + actionId));
-    }
-
-    // The last action recorded for this participant
-    public JsonObject getLastAction(String runId, String agentTypeId) throws Exception {
-        return parse(get(participant(runId, agentTypeId) + "/actions/last"));
     }
 }

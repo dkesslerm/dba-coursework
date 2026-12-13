@@ -44,7 +44,6 @@ public class SearchAgentBehaviour extends Behaviour {
             switch (step) {
                 case 0 -> startMission();
                 case 1 -> navigate();
-                default -> finish();
             }
         } catch (Exception e) {
             System.out.println("Searcher error : " + e.getMessage());
@@ -61,6 +60,7 @@ public class SearchAgentBehaviour extends Behaviour {
             finish();
             return;
         }
+        // Agents are addressed by their local name, set in the jade.Boot command
         ACLMessage propose = new ACLMessage(ACLMessage.PROPOSE);
         propose.addReceiver(new AID("santa", AID.ISLOCALNAME));
         propose.setConversationId("rescue-mission");
@@ -77,6 +77,7 @@ public class SearchAgentBehaviour extends Behaviour {
             finish();
             return;
         }
+        // "Bro Accepted runId=4839. En Plan" -> "4839"
         String runId = answer.replaceAll(".*runId=(\\d+).*", "$1");
 
         // 3. Join the run (only now: reading a sensor before the validation makes the run fail)
@@ -94,32 +95,22 @@ public class SearchAgentBehaviour extends Behaviour {
         }
     }
 
-    // ===== Step 1: one move towards the destination =====
+    // ===== Step 1: one move towards the destination (see -> decide -> act) =====
 
     private void navigate() throws Exception {
-        see();
+        // See: position first, the bumpers need it
+        env.readPosition();
+        env.readBumpers();
+        env.readEnergy();
         if (env.getCurrentPosition().equals(target)) {
             arrive();
             return;
         }
-        String action = decide();
-        execute(action);
-    }
 
-    // Sensors: position first, the bumpers need it
-    private void see() throws Exception {
-        env.readPosition();
-        env.readBumpers();
-        env.readEnergy();
-    }
+        // Decide: A* over the known map
+        String action = policy.decide(env.getCurrentPosition(), target, env.getGrid());
 
-    // Decision: A* over the known map, delegated to the policy
-    private String decide() {
-        return policy.decide(env.getCurrentPosition(), target, env.getGrid());
-    }
-
-    // Actuator: one move, stops if the run is no longer active
-    private void execute(String action) throws Exception {
+        // Act: one move, stop if the run is no longer active
         boolean active = env.move(action);
         moves++;
         if (moves % 25 == 0) {
@@ -145,6 +136,7 @@ public class SearchAgentBehaviour extends Behaviour {
         }
 
         // A reindeer: Rudolph confirms the pickup and sends the next destination
+        // Answer Rudolph's last message, to stay in the "reindeer" conversation
         ACLMessage arrived = rudolphMessage.createReply(ACLMessage.REQUEST);
         arrived.setContent("arrived id=" + targetId);
         myAgent.send(arrived);
@@ -177,6 +169,7 @@ public class SearchAgentBehaviour extends Behaviour {
         System.out.println("Searcher reported: " + report);
 
         santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
+        // "HoHoHo!" has no expressions, so it is understood without the elf
         if (santaMessage.getContent().equals("HoHoHo!")) {
             System.out.println("Santa says: HoHoHo! Mission complete");
         } else {
@@ -188,6 +181,7 @@ public class SearchAgentBehaviour extends Behaviour {
 
     // Asks the elf to translate a text, returns null if the elf did not understand
     private String askElf(String text) {
+        // A new conversation id for each translation, so two answers never get mixed
         translations++;
         String conversationId = "translation-" + translations;
 

@@ -75,12 +75,14 @@ public class SearchAgentEnvironment {
         remainingEnergy = energy.has("remaining") ? energy.get("remaining").getAsDouble() : -1;
     }
 
-    // Actuator: moves one cell, returns true if the run is still active
+    // Moves one cell, returns true if the run is still active.
+    // An APPLIED move can still end the run (e.g. no energy left), so we check runStatus
     public boolean move(String action) throws Exception {
-        JsonObject response = client.sendAction(runId, agentTypeId, action);
+        JsonObject response = client.sendAction(runId, agentTypeId, action, null);
         JsonObject control = response.getAsJsonObject("control");
         lastStatus = control.get("runStatus").getAsString();
         JsonElement reason = control.get("reasonCode");
+        // reasonCode is null while nothing special happens
         lastReason = (reason == null || reason.isJsonNull()) ? "-" : reason.getAsString();
         return lastStatus.equals("ACTIVE");
     }

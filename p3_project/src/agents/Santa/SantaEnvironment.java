@@ -45,13 +45,13 @@ public class SantaEnvironment {
         System.out.println("Santa started run " + runId + " on challenge " + challengeId);
     }
 
-    // Actuator: asks DBA Lab whether the candidate is accepted
+    // Asks DBA Lab whether the candidate is accepted (random draw)
     public boolean validate() throws Exception {
         act("grid.rescue.validate");
         return lastActionStatus.equals("APPLIED") && lastStatus.equals("ACTIVE");
     }
 
-    // Actuator: asks DBA Lab to check that all the reindeer are at the cabin
+    // Asks DBA Lab to check that all the reindeer are at the cabin
     public boolean deliver() throws Exception {
         act("grid.rescue.deliver");
         return lastStatus.equals("SUCCEEDED") && lastReason.equals("RESCUE_DELIVERED");
@@ -59,12 +59,13 @@ public class SantaEnvironment {
 
     // Sends one of Santa's actions and keeps its result
     private void act(String actionCode) throws Exception {
-        JsonObject response = client.sendAction(runId, agentTypeId, actionCode);
+        JsonObject response = client.sendAction(runId, agentTypeId, actionCode, null);
         lastActionStatus = response.get("actionStatus").getAsString();
 
         JsonObject control = response.getAsJsonObject("control");
         lastStatus = control.get("runStatus").getAsString();
         JsonElement reason = control.get("reasonCode");
+        // reasonCode is null while nothing special happens
         lastReason = (reason == null || reason.isJsonNull()) ? "-" : reason.getAsString();
         runActive = lastStatus.equals("ACTIVE");
 
@@ -76,16 +77,8 @@ public class SantaEnvironment {
         return runId;
     }
 
-    public String getLastStatus() {
-        return lastStatus;
-    }
-
     public String getLastReason() {
         return lastReason;
-    }
-
-    public boolean isRunActive() {
-        return runActive;
     }
 
     // Closes the run if it is still active (e.g. after an error)

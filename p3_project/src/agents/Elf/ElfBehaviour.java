@@ -15,6 +15,7 @@ public class ElfBehaviour extends CyclicBehaviour {
 
     @Override
     public void action() {
+        // No filter needed: only the search agent writes to the elf
         ACLMessage msg = myAgent.blockingReceive();
         System.out.println("Elf received: " + msg.getContent());
 
@@ -24,6 +25,8 @@ public class ElfBehaviour extends CyclicBehaviour {
             translation = translate(msg.getContent());
         }
 
+        // Always answer, so the search agent never stays blocked.
+        // createReply() sends it back to the sender, in the same conversation
         ACLMessage reply;
         if (translation != null) {
             reply = msg.createReply(ACLMessage.INFORM);
@@ -36,7 +39,8 @@ public class ElfBehaviour extends CyclicBehaviour {
         System.out.println("Elf answered: " + reply.getContent());
     }
 
-    // Translates between Santa's language and Gen Z
+    // Translates between Santa's language and Gen Z.
+    // Only the expressions change, the body (runId, ids...) is kept as it is
     private String translate(String text) {
         if (text == null) {
             return null;
