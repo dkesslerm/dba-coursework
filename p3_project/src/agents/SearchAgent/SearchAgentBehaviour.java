@@ -2,32 +2,63 @@ package agents.SearchAgent;
 
 import jade.core.AID;
 import jade.core.Agent;
-import jade.core.behaviours.OneShotBehaviour;
+import jade.core.behaviours.Behaviour;
 import jade.lang.acl.ACLMessage;
 import jade.lang.acl.MessageTemplate;
+import policy.GridPolicy;
+import policy.Position;
 
-public class SearchAgentBehaviour extends OneShotBehaviour {
+public class SearchAgentBehaviour extends Behaviour {
     /*
-        Volunteers to Santa through the elf, then (test only) reports the delivery
-        right away to check the whole conversation with Santa.
+        Step 0: volunteers to Santa through the elf, joins the run and gives the runId to Rudolph.
+        Step 1: navigates to the current destination, one move per cycle (see -> decide -> act).
+                On arrival: tells Rudolph (reindeer) and gets the next destination,
+                or reports the delivery to Santa through the elf (cabin).
     */
 
+    private final SearchAgentEnvironment env;
+    private final GridPolicy policy;
+    private int step = 0;
+    private boolean finished = false;
+
+    // Last messages received, kept to answer in the same conversation
+    private ACLMessage santaMessage;
+    private ACLMessage rudolphMessage;
     private int translations = 0;
 
-    // Santa's last message, kept to answer him in the same conversation
-    private ACLMessage santaMessage;
-    private String runId;
+    // Current destination, given by Rudolph
+    private String targetKind;
+    private int targetId;
+    private Position target;
+    private int moves = 0;
 
-    public SearchAgentBehaviour(Agent agent) {
+    public SearchAgentBehaviour(Agent agent, SearchAgentEnvironment env, GridPolicy policy) {
         super(agent);
+        this.env = env;
+        this.policy = policy;
     }
 
     @Override
     public void action() {
+        try {
+            switch (step) {
+                case 0 -> startMission();
+                case 1 -> navigate();
+                default -> finish();
+            }
+        } catch (Exception e) {
+            System.out.println("Searcher error : " + e.getMessage());
+            finish();
+        }
+    }
+
+    // ===== Step 0: volunteer, then get the first destination =====
+
+    private void startMission() throws Exception {
         // 1. Volunteer: translate, then propose to Santa
         String proposal = askElf("Bro I volunteer. En Plan");
         if (proposal == null) {
-            myAgent.doDelete();
+            finish();
             return;
         }
         ACLMessage propose = new ACLMessage(ACLMessage.PROPOSE);
@@ -41,31 +72,119 @@ public class SearchAgentBehaviour extends OneShotBehaviour {
         santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
         String answer = askElf(santaMessage.getContent());
         System.out.println("Santa says: " + answer);
-
         if (santaMessage.getPerformative() != ACLMessage.ACCEPT_PROPOSAL || answer == null) {
             System.out.println("Not accepted, end of the mission");
-            myAgent.doDelete();
+            finish();
             return;
         }
-        runId = answer.replaceAll(".*runId=(\\d+).*", "$1");
-        System.out.println("Searcher got runId = " + runId);
+        String runId = answer.replaceAll(".*runId=(\\d+).*", "$1");
 
-        // 3. Test only: report the delivery right away
-        String report = askElf("Bro I am at the cabin with the reindeer. En Plan");
+        // 3. Join the run (only now: reading a sensor before the validation makes the run fail)
+        env.join(runId);
+
+        // 4. Give the runId to Rudolph and get the first destination
+        ACLMessage toRudolph = new ACLMessage(ACLMessage.REQUEST);
+        toRudolph.addReceiver(new AID("rudolph", AID.ISLOCALNAME));
+        toRudolph.setConversationId("reindeer");
+        toRudolph.setContent("runId=" + runId);
+        myAgent.send(toRudolph);
+
+        if (receiveDestination()) {
+            step = 1;
+        }
+    }
+
+    // ===== Step 1: one move towards the destination =====
+
+    private void navigate() throws Exception {
+        see();
+        if (env.getCurrentPosition().equals(target)) {
+            arrive();
+            return;
+        }
+        String action = decide();
+        execute(action);
+    }
+
+    // Sensors: position first, the bumpers need it
+    private void see() throws Exception {
+        env.readPosition();
+        env.readBumpers();
+        env.readEnergy();
+    }
+
+    // Decision: A* over the known map, delegated to the policy
+    private String decide() {
+        return policy.decide(env.getCurrentPosition(), target, env.getGrid());
+    }
+
+    // Actuator: one move, stops if the run is no longer active
+    private void execute(String action) throws Exception {
+        boolean active = env.move(action);
+        moves++;
+        if (moves % 25 == 0) {
+            System.out.println("Move " + moves + " | position " + env.getCurrentPosition()
+                    + " | energy " + env.getRemainingEnergy() + " | going to " + target);
+        }
+        if (!active) {
+            System.out.println("End of run : " + env.getLastStatus() + " (" + env.getLastReason() + ")");
+            finish();
+        }
+    }
+
+    // ===== Arrival =====
+
+    private void arrive() throws Exception {
+        System.out.println("Arrived at " + targetKind + " " + targetId + " " + target
+                + " after " + moves + " moves, energy " + env.getRemainingEnergy());
+
+        if (targetKind.equals("CABIN")) {
+            reportDelivery();
+            finish();
+            return;
+        }
+
+        // A reindeer: Rudolph confirms the pickup and sends the next destination
+        ACLMessage arrived = rudolphMessage.createReply(ACLMessage.REQUEST);
+        arrived.setContent("arrived id=" + targetId);
+        myAgent.send(arrived);
+        if (!receiveDestination()) {
+            finish();
+        }
+    }
+
+    // Waits for Rudolph's answer and reads the new destination. Returns false on failure
+    private boolean receiveDestination() {
+        rudolphMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("reindeer"));
+        String text = rudolphMessage.getContent();
+        System.out.println("Rudolph says: " + text);
+        if (rudolphMessage.getPerformative() != ACLMessage.INFORM) {
+            return false;
+        }
+        // e.g. "REINDEER id=1 x=20 y=58"
+        targetKind = text.split(" ")[0];
+        targetId = valueOf(text, "id");
+        target = new Position(valueOf(text, "x"), valueOf(text, "y"));
+        return true;
+    }
+
+    // At the cabin: reports the delivery to Santa, in the same conversation as his acceptance
+    private void reportDelivery() {
+        String report = askElf("Bro I am at the cabin with all the reindeer. En Plan");
         ACLMessage request = santaMessage.createReply(ACLMessage.REQUEST);
         request.setContent(report);
         myAgent.send(request);
         System.out.println("Searcher reported: " + report);
 
-        // 4. Santa's final answer: HoHoHo! is understood directly, the rest is translated
         santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
         if (santaMessage.getContent().equals("HoHoHo!")) {
-            System.out.println("Santa says: HoHoHo!");
+            System.out.println("Santa says: HoHoHo! Mission complete");
         } else {
             System.out.println("Santa says: " + askElf(santaMessage.getContent()));
         }
-        myAgent.doDelete();
     }
+
+    // ===== Helpers =====
 
     // Asks the elf to translate a text, returns null if the elf did not understand
     private String askElf(String text) {
@@ -84,5 +203,20 @@ public class SearchAgentBehaviour extends OneShotBehaviour {
         }
         System.out.println("The elf did not understand: " + text);
         return null;
+    }
+
+    // Reads a number from Rudolph's message, e.g. valueOf("REINDEER id=1 x=20 y=58", "x") -> 20
+    private int valueOf(String text, String key) {
+        return Integer.parseInt(text.replaceAll(".* " + key + "=(\\d+).*", "$1"));
+    }
+
+    private void finish() {
+        finished = true;
+        myAgent.doDelete();
+    }
+
+    @Override
+    public boolean done() {
+        return finished;
     }
 }
