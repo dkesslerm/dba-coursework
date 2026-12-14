@@ -109,10 +109,7 @@ public class DBAClient {
         if (request != null) {
             body.add("request", request);
         }
-        JsonObject root = parse(post("/runs/" + runId + "/agents/" + agentTypeId + "/actions", body.toString()));
-        if (!root.get("actionStatus").getAsString().equals("APPLIED")) {
-            System.out.println("Action rejected : " + root.get("reasonCode"));
-        }
-        return root;
+        // Each environment reads and logs the result itself
+        return parse(post("/runs/" + runId + "/agents/" + agentTypeId + "/actions", body.toString()));
     }
 }

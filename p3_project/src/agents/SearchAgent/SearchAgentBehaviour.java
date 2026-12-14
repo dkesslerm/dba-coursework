@@ -1,5 +1,7 @@
 package agents.SearchAgent;
 
+import gui.GridView;
+import gui.MissionView;
 import jade.core.AID;
 import jade.core.Agent;
 import jade.core.behaviours.Behaviour;
@@ -18,6 +20,7 @@ public class SearchAgentBehaviour extends Behaviour {
 
     private final SearchAgentEnvironment env;
     private final GridPolicy policy;
+    private final GridView view;
     private int step = 0;
     private boolean finished = false;
 
@@ -31,14 +34,17 @@ public class SearchAgentBehaviour extends Behaviour {
     private int targetId;
     private Position target;
     private int moves = 0;
+    // Value of moves when the current destination was received
+    private int movesAtStart = 0;
 
     // Network errors in a row during the navigation
     private int errors = 0;
 
-    public SearchAgentBehaviour(Agent agent, SearchAgentEnvironment env, GridPolicy policy) {
+    public SearchAgentBehaviour(Agent agent, SearchAgentEnvironment env, GridPolicy policy, GridView view) {
         super(agent);
         this.env = env;
         this.policy = policy;
+        this.view = view;
     }
 
     @Override
@@ -76,7 +82,7 @@ public class SearchAgentBehaviour extends Behaviour {
         propose.addReceiver(new AID("santa", AID.ISLOCALNAME));
         propose.setConversationId("rescue-mission");
         propose.setContent(proposal);
-        myAgent.send(propose);
+        MissionView.send(myAgent, propose);
         System.out.println("Searcher proposed: " + proposal);
 
         // 2. Santa's answer, translated before acting on it
@@ -99,7 +105,7 @@ public class SearchAgentBehaviour extends Behaviour {
         toRudolph.addReceiver(new AID("rudolph", AID.ISLOCALNAME));
         toRudolph.setConversationId("reindeer");
         toRudolph.setContent("runId=" + runId);
-        myAgent.send(toRudolph);
+        MissionView.send(myAgent, toRudolph);
 
         if (receiveDestination()) {
             step = 1;
@@ -109,25 +115,34 @@ public class SearchAgentBehaviour extends Behaviour {
     // ===== Step 1: one move towards the destination (see -> decide -> act) =====
 
     private void navigate() throws Exception {
-        // See: position first, the bumpers need it
-        env.readPosition();
-        env.readBumpers();
-        env.readEnergy();
+        // See: the position and the energy are tracked locally. They are read from DBA Lab
+        // at the start, after a rejected or lost move, and when we think we are on the target
+        // (a wrong position when Rudolph confirms makes the run fail)
+        if (!env.isSynced() || env.getCurrentPosition().equals(target)) {
+            env.sync();
+        }
         if (env.getCurrentPosition().equals(target)) {
             arrive();
             return;
         }
+        env.readBumpers();
 
         // Decide: A* over the known map
-        String action = policy.decide(env.getCurrentPosition(), target, env.getGrid());
+        Position from = env.getCurrentPosition();
+        String action = policy.decide(from, target, env.getGrid());
 
         // Act: one move, stop if the run is no longer active
         boolean active = env.move(action);
         moves++;
-        // One line per move: position before the move, direction, energy read before the move
-        System.out.println("Move " + moves + " | from " + env.getCurrentPosition()
-                + " | " + action.replace("grid.move.", "")
-                + " | energy " + env.getRemainingEnergy() + " | going to " + target);
+
+        // Show the move: console, grid and sequence diagram
+        String destination = targetKind + " " + targetId + " " + target;
+        String line = "Move " + moves + " | from " + from + " | " + action.replace("grid.move.", "")
+                + " | energy " + env.getRemainingEnergy() + " | going to " + destination;
+        System.out.println(line);
+        view.update(from, target, env.getGrid(), policy.getLastPath(), line);
+        MissionView.moving("searcher", "moving to " + destination + " | " + (moves - movesAtStart)
+                + " moves | energy " + env.getRemainingEnergy());
         if (!active) {
             System.out.println("End of run : " + env.getLastStatus() + " (" + env.getLastReason() + ")");
             finish();
@@ -147,10 +162,11 @@ public class SearchAgentBehaviour extends Behaviour {
         }
 
         // A reindeer: Rudolph confirms the pickup and sends the next destination
+        view.addReached(target);
         // Answer Rudolph's last message, to stay in the "reindeer" conversation
         ACLMessage arrived = rudolphMessage.createReply(ACLMessage.REQUEST);
         arrived.setContent("arrived id=" + targetId);
-        myAgent.send(arrived);
+        MissionView.send(myAgent, arrived);
         if (!receiveDestination()) {
             finish();
         }
@@ -168,6 +184,7 @@ public class SearchAgentBehaviour extends Behaviour {
         targetKind = text.split(" ")[0];
         targetId = valueOf(text, "id");
         target = new Position(valueOf(text, "x"), valueOf(text, "y"));
+        movesAtStart = moves;
         return true;
     }
 
@@ -176,7 +193,7 @@ public class SearchAgentBehaviour extends Behaviour {
         String report = askElf("Bro I am at the cabin with all the reindeer. En Plan");
         ACLMessage request = santaMessage.createReply(ACLMessage.REQUEST);
         request.setContent(report);
-        myAgent.send(request);
+        MissionView.send(myAgent, request);
         System.out.println("Searcher reported: " + report);
 
         santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
@@ -200,7 +217,7 @@ public class SearchAgentBehaviour extends Behaviour {
         request.addReceiver(new AID("elf", AID.ISLOCALNAME));
         request.setConversationId(conversationId);
         request.setContent(text);
-        myAgent.send(request);
+        MissionView.send(myAgent, request);
 
         ACLMessage answer = myAgent.blockingReceive(MessageTemplate.MatchConversationId(conversationId));
         if (answer.getPerformative() == ACLMessage.INFORM) {
