@@ -31,6 +31,54 @@ Santa's validation is random: if it's rejected, just run it again.
 - **Rudolph** gives the destinations one by one and confirms each reindeer.
 - **Elf** translates between the searcher and Santa. It never connects to DBA Lab.
 
+Each agent has a **Behaviour** (the steps and the messages) and, except the elf, an **Environment** (its calls to DBA Lab). Arrows to DBA Lab are actions, dotted ones are sensor reads; arrows between agents are JADE messages.
+
+```mermaid
+flowchart LR
+    subgraph SE["Searcher"]
+        SB["<b>SearchAgentBehaviour</b><br/>step 0: startMission()<br/>step 1: navigate() → arrive()<br/>receiveDestination()<br/>reportDelivery()<br/>askElf()"]
+        SEnv["<b>SearchAgentEnvironment</b><br/>join() · sync()<br/>readBumpers() · move()<br/>known map"]
+        SP["<b>GridPolicy</b><br/>decide() → A*"]
+        SB --> SEnv
+        SB --> SP
+    end
+
+    subgraph EL["Elf"]
+        EB["<b>ElfBehaviour</b><br/>action(): receive → translate() → reply"]
+    end
+
+    subgraph SA["Santa"]
+        CB["<b>SantaBehaviour</b><br/>step 0: waitForVolunteer()<br/>step 1: waitForDelivery()"]
+        CEnv["<b>SantaEnvironment</b><br/>start() · validate()<br/>deliver() · close()"]
+        CB --> CEnv
+    end
+
+    subgraph RU["Rudolph"]
+        RB["<b>RudolphBehaviour</b><br/>step 0: waitForRunId()<br/>step 1: waitForArrival()<br/>sendObjective() · sendFailure()"]
+        REnv["<b>RudolphEnvironment</b><br/>join() · first()<br/>confirm(id) · readObjective()"]
+        RB --> REnv
+    end
+
+    L[("<b>DBA Lab</b><br/>one shared run")]
+
+    SB <-->|"REQUEST / INFORM<br/>translations"| EB
+    SB <-->|"PROPOSE / ACCEPT · REJECT<br/>REQUEST / INFORM HoHoHo!"| CB
+    SB <-->|"REQUEST runId, arrived id=k<br/>INFORM next objective"| RB
+
+    CEnv -->|"POST /runs<br/>grid.rescue.validate<br/>grid.rescue.deliver"| L
+    REnv -->|"grid.rescue.next-objective<br/>FIRST / CONFIRM"| L
+    REnv -.->|"grid.rescue.objective"| L
+    SEnv -->|"grid.move.north/east/south/west"| L
+    SEnv -.->|"grid.position · grid.bumpers<br/>grid.energy"| L
+```
+
+| Agent | Steps (Behaviour) | DBA Lab actions | Sensors |
+|---|---|---|---|
+| Searcher | 0: volunteer, join, get 1st destination · 1: one move per cycle, then arrive | `grid.move.north/east/south/west` | `grid.position`, `grid.bumpers`, `grid.energy` |
+| Elf | translates every request (never ends) | - | - |
+| Santa | 0: create the run and validate · 1: check the delivery | create the run, `grid.rescue.validate`, `grid.rescue.deliver` | - |
+| Rudolph | 0: join + FIRST · 1: CONFIRM each reindeer, send the next objective | `grid.rescue.next-objective` (FIRST or CONFIRM) | `grid.rescue.objective` |
+
 ## Protocol
 
 ```mermaid
@@ -83,6 +131,10 @@ src/
 
 Same structure as P2: the **Environment** talks to DBA Lab, the **Agent** creates the environment and the behaviour, and the **Behaviour** holds the protocol and the decisions (a small state machine on `step`).
 
+- **common/** `DBAClient` is the only class that sends HTTP requests: `findAgentTypeId`, `startRun`, `closeRun`, `readSensor`, `sendAction`. Each environment has its own client. If the answer to an action is lost, it checks `/actions/last` instead of sending it again.
+- **policy/** `GridPolicy.decide(position, target, knownMap)` runs A* and returns the first move (`grid.move.*`). `Position` is a cell (x, y) and `Node` an A* node (g, h, parent).
+- **gui/** `MissionView` is the window shared by the 4 agents: `send()` sends a message and draws it, `action/sensor/answer/moving` draw the DBA Lab calls. `GridView` draws the grid, `SequenceView` the sequence diagram.
+
 ## Navigation
 
 At each step the searcher reads its bumpers, runs A* on the map it knows, and makes the first move of the path. Unknown cells count as free, and the walls it finds are kept for the whole run.
@@ -96,9 +148,3 @@ If the answer to an action is lost, we never send it again blindly: `DBAClient` 
 A window opens with the agents (closing it doesn't stop JADE):
 - **left:** the grid as the searcher sees it (walls, walked cells, planned path, reindeer, target)
 - **right:** a live sequence diagram of the messages and DBA Lab calls, coloured by performative and type
-
-## What's missing
-
-- M2 and M3 not tested yet.
-- Energy is tracked but not used to decide anything.
-- If an agent stops, the others wait until the run expires.
