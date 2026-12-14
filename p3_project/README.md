@@ -6,8 +6,6 @@ Four JADE agents have to rescue 8 reindeer on a grid and bring them back to Sant
 
 The mission is a success when the run ends with `SUCCEEDED` / `RESCUE_DELIVERED` and Santa answers `HoHoHo!`.
 
-M1 (100x100) is done: run 4842, 375 moves, 45 energy left.
-
 ## How to run it
 
 You need `jade.jar` and `gson-2.11.0.jar` in `lib/`, and a `.env` file (copy `.env.example`):
@@ -26,11 +24,9 @@ Clean and Build in NetBeans, then from the `p3_project` folder (PowerShell):
 java -cp "lib\jade.jar;lib\gson-2.11.0.jar;dist\p3_project.jar" jade.Boot -local-host localhost -port 1200 -agents "elf:agents.Elf.ElfAgent;santa:agents.Santa.SantaAgent;rudolph:agents.Rudolph.RudolphAgent;searcher:agents.SearchAgent.SearchAgent"
 ```
 
-Don't change the agent names, the code uses them to send the messages. Santa's validation is random, so if it gets rejected just launch it again.
-
 ## Agents
 
-- **Santa** creates the run, accepts or rejects the volunteer, and checks the delivery at the end.
+- **Santa** creates the run, accepts or rejects the volunteer, and checks the delivery at the end. Santa's validation is random, so if it gets rejected just launch it again.
 - **Searcher** volunteers and then moves on the grid to each reindeer and to the cabin.
 - **Rudolph** gives the destinations one by one and confirms each reindeer.
 - **Elf** translates between the searcher and Santa. It's the only one that doesn't connect to DBA Lab.

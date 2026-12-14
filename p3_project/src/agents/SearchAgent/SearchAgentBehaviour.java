@@ -124,10 +124,10 @@ public class SearchAgentBehaviour extends Behaviour {
         // Act: one move, stop if the run is no longer active
         boolean active = env.move(action);
         moves++;
-        if (moves % 25 == 0) {
-            System.out.println("Move " + moves + " | position " + env.getCurrentPosition()
-                    + " | energy " + env.getRemainingEnergy() + " | going to " + target);
-        }
+        // One line per move: position before the move, direction, energy read before the move
+        System.out.println("Move " + moves + " | from " + env.getCurrentPosition()
+                + " | " + action.replace("grid.move.", "")
+                + " | energy " + env.getRemainingEnergy() + " | going to " + target);
         if (!active) {
             System.out.println("End of run : " + env.getLastStatus() + " (" + env.getLastReason() + ")");
             finish();
