@@ -37,6 +37,12 @@ public class RudolphBehaviour extends Behaviour {
             }
         } catch (Exception e) {
             System.out.println("Rudolph error : " + e.getMessage());
+            // Tell the search agent, so it does not wait until the run expires
+            if (lastMessage != null) {
+                ACLMessage reply = lastMessage.createReply(ACLMessage.FAILURE);
+                reply.setContent("Error " + e.getMessage());
+                MissionView.send(myAgent, reply);
+            }
             finish();
         }
     }

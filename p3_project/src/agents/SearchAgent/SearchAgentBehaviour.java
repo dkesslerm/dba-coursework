@@ -57,10 +57,15 @@ public class SearchAgentBehaviour extends Behaviour {
             errors = 0;
         } catch (Exception e) {
             // While moving, a lost answer is not fatal: the next cycle reads the position again,
-            // so we see if the last move was applied and never replay it blindly
+            // so we see if the last move was applied and never replay it blindly.
+            // Wait a bit first: DBA Lab may still be busy with the last move (409 RUN_BUSY)
             if (step == 1 && errors < 3) {
                 errors++;
                 System.out.println("Searcher network error, trying again : " + e.getMessage());
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ignored) {
+                }
                 return;
             }
             System.out.println("Searcher error : " + e.getMessage());

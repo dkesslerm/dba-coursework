@@ -33,6 +33,12 @@ public class SantaBehaviour extends Behaviour {
             }
         } catch (Exception e) {
             System.out.println("Santa error : " + e.getMessage());
+            // Tell the search agent, so it does not wait until the run expires
+            if (proposal != null) {
+                ACLMessage reply = proposal.createReply(ACLMessage.FAILURE);
+                reply.setContent("Hyvää joulua Error " + e.getMessage() + ". Nähdään pian");
+                MissionView.send(myAgent, reply);
+            }
             finish();
         }
     }
