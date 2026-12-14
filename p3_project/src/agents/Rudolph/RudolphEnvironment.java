@@ -3,6 +3,7 @@ package agents.Rudolph;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import common.DBAClient;
+import gui.MissionView;
 import java.io.FileInputStream;
 import java.util.Properties;
 
@@ -62,15 +63,19 @@ public class RudolphEnvironment {
 
     // Sensor: reads the active objective (always after FIRST, so never NONE)
     public Objective readObjective() throws Exception {
+        MissionView.sensor("rudolph", "grid.rescue.objective");
         JsonObject value = client.readSensor(runId, agentTypeId, "grid.rescue.objective");
-        return new Objective(value.get("kind").getAsString(),
+        Objective objective = new Objective(value.get("kind").getAsString(),
                 value.get("id").getAsInt(),
                 value.get("x").getAsInt(),
                 value.get("y").getAsInt());
+        MissionView.answer("rudolph", objective.toMessage());
+        return objective;
     }
 
     // Sends Rudolph's only action (next-objective) with its request, and keeps the result
     private void act(JsonObject request) throws Exception {
+        MissionView.action("rudolph", "next-objective " + request);
         JsonObject response = client.sendAction(runId, agentTypeId, "grid.rescue.next-objective", request);
         lastActionStatus = response.get("actionStatus").getAsString();
 
@@ -80,6 +85,7 @@ public class RudolphEnvironment {
         // reasonCode is null while nothing special happens
         lastReason = (reason == null || reason.isJsonNull()) ? "-" : reason.getAsString();
 
+        MissionView.answer("rudolph", lastActionStatus + " | " + lastStatus + " (" + lastReason + ")");
         System.out.println("Rudolph next-objective " + request + " -> " + lastActionStatus
                 + " | " + lastStatus + " (" + lastReason + ")");
     }

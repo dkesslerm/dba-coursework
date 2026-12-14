@@ -17,6 +17,9 @@ public class GridPolicy {
     public static final String ACTION_SOUTH = "grid.move.south";
     public static final String ACTION_WEST = "grid.move.west";
 
+    // Last path found by decide(), from the current position to the target. Only kept to display it
+    private List<Position> lastPath = new ArrayList<>();
+
     // Returns the action code of the first move of the shortest path known so far
     public String decide(Position current, Position target, Map<Position, Boolean> known) {
         // Ties on f: prefer the node closest to the target (smallest h), so A* heads straight
@@ -44,8 +47,19 @@ public class GridPolicy {
                 throw new NoSuchElementException("No path from: " + current + " to: " + target);
             }
         }
-        // the target has been reached: follow the parents back and return the first move
+        // the target has been reached: keep the whole path for the display
+        lastPath = new ArrayList<>();
+        for (Node n = currentAstarNode; n != null; n = n.parent()) {
+            lastPath.add(n.position());
+        }
+        Collections.reverse(lastPath);
+
+        // follow the parents back and return the first move
         return firstAction(currentAstarNode);
+    }
+
+    public List<Position> getLastPath() {
+        return lastPath;
     }
 
     // Heuristic h(n)

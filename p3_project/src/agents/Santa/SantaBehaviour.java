@@ -1,5 +1,6 @@
 package agents.Santa;
 
+import gui.MissionView;
 import jade.core.Agent;
 import jade.core.behaviours.Behaviour;
 import jade.lang.acl.ACLMessage;
@@ -44,7 +45,7 @@ public class SantaBehaviour extends Behaviour {
         if (!isSantaLanguage(proposal.getContent())) {
             ACLMessage reply = proposal.createReply(ACLMessage.NOT_UNDERSTOOD);
             reply.setContent(proposal.getContent());
-            myAgent.send(reply);
+            MissionView.send(myAgent, reply);
             return;   // stays at step 0
         }
 
@@ -54,13 +55,13 @@ public class SantaBehaviour extends Behaviour {
         if (env.validate()) {
             ACLMessage reply = proposal.createReply(ACLMessage.ACCEPT_PROPOSAL);
             reply.setContent("Hyvää joulua Accepted runId=" + env.getRunId() + ". Nähdään pian");
-            myAgent.send(reply);
+            MissionView.send(myAgent, reply);
             System.out.println("Santa answered: " + reply.getContent());
             step = 1;
         } else {
             ACLMessage reply = proposal.createReply(ACLMessage.REJECT_PROPOSAL);
             reply.setContent("Hyvää joulua Rejected " + env.getLastReason() + ". Nähdään pian");
-            myAgent.send(reply);
+            MissionView.send(myAgent, reply);
             System.out.println("Santa answered: " + reply.getContent());
             finish();
         }
@@ -76,7 +77,7 @@ public class SantaBehaviour extends Behaviour {
         if (msg.getPerformative() != ACLMessage.REQUEST || !isSantaLanguage(msg.getContent())) {
             ACLMessage reply = msg.createReply(ACLMessage.NOT_UNDERSTOOD);
             reply.setContent(msg.getContent());
-            myAgent.send(reply);
+            MissionView.send(myAgent, reply);
             return;   // stays at step 1
         }
 
@@ -88,7 +89,7 @@ public class SantaBehaviour extends Behaviour {
             reply = msg.createReply(ACLMessage.FAILURE);
             reply.setContent("Hyvää joulua Delivery failed " + env.getLastReason() + ". Nähdään pian");
         }
-        myAgent.send(reply);
+        MissionView.send(myAgent, reply);
         System.out.println("Santa answered: " + reply.getContent());
         finish();
     }

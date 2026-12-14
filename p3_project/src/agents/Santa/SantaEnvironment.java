@@ -3,6 +3,7 @@ package agents.Santa;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import common.DBAClient;
+import gui.MissionView;
 import java.io.FileInputStream;
 import java.util.Properties;
 
@@ -40,7 +41,9 @@ public class SantaEnvironment {
     // Creates the run (only Santa does it). This registers the three participants
     public void start() throws Exception {
         agentTypeId = client.findAgentTypeId(challengeId, ROLE);
+        MissionView.action("santa", "POST /runs challenge " + challengeId);
         runId = client.startRun(challengeId);
+        MissionView.answer("santa", "runId=" + runId);
         runActive = true;
         System.out.println("Santa started run " + runId + " on challenge " + challengeId);
     }
@@ -59,6 +62,7 @@ public class SantaEnvironment {
 
     // Sends one of Santa's actions and keeps its result
     private void act(String actionCode) throws Exception {
+        MissionView.action("santa", actionCode);
         JsonObject response = client.sendAction(runId, agentTypeId, actionCode, null);
         lastActionStatus = response.get("actionStatus").getAsString();
 
@@ -68,6 +72,7 @@ public class SantaEnvironment {
         // reasonCode is null while nothing special happens
         lastReason = (reason == null || reason.isJsonNull()) ? "-" : reason.getAsString();
         runActive = lastStatus.equals("ACTIVE");
+        MissionView.answer("santa", lastActionStatus + " | " + lastStatus + " (" + lastReason + ")");
 
         System.out.println("Santa " + actionCode + " -> " + lastActionStatus
                 + " | " + lastStatus + " (" + lastReason + ")");
@@ -84,6 +89,7 @@ public class SantaEnvironment {
     // Closes the run if it is still active (e.g. after an error)
     public void close() throws Exception {
         if (runActive) {
+            MissionView.action("santa", "close run " + runId);
             client.closeRun(runId);
             runActive = false;
             System.out.println("Run " + runId + " closed");

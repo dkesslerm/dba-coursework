@@ -1,5 +1,6 @@
 package agents.Rudolph;
 
+import gui.MissionView;
 import jade.core.Agent;
 import jade.core.behaviours.Behaviour;
 import jade.lang.acl.ACLMessage;
@@ -50,7 +51,7 @@ public class RudolphBehaviour extends Behaviour {
         if (text == null || !text.startsWith("runId=")) {
             ACLMessage reply = lastMessage.createReply(ACLMessage.NOT_UNDERSTOOD);
             reply.setContent(text);
-            myAgent.send(reply);
+            MissionView.send(myAgent, reply);
             return;   // stays at step 0
         }
 
@@ -75,7 +76,7 @@ public class RudolphBehaviour extends Behaviour {
                 || !lastMessage.getContent().equals("arrived id=" + current.id())) {
             ACLMessage reply = lastMessage.createReply(ACLMessage.NOT_UNDERSTOOD);
             reply.setContent(lastMessage.getContent());
-            myAgent.send(reply);
+            MissionView.send(myAgent, reply);
             return;   // stays at step 1
         }
 
@@ -96,7 +97,7 @@ public class RudolphBehaviour extends Behaviour {
         current = env.readObjective();
         ACLMessage reply = lastMessage.createReply(ACLMessage.INFORM);
         reply.setContent(current.toMessage());
-        myAgent.send(reply);
+        MissionView.send(myAgent, reply);
         System.out.println("Rudolph sent: " + reply.getContent());
     }
 
@@ -104,7 +105,7 @@ public class RudolphBehaviour extends Behaviour {
     private void sendFailure(String text) {
         ACLMessage reply = lastMessage.createReply(ACLMessage.FAILURE);
         reply.setContent(text);
-        myAgent.send(reply);
+        MissionView.send(myAgent, reply);
         System.out.println("Rudolph sent: " + text);
         finish();
     }

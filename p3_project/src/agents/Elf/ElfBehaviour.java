@@ -1,5 +1,6 @@
 package agents.Elf;
 
+import gui.MissionView;
 import jade.core.Agent;
 import jade.core.behaviours.CyclicBehaviour;
 import jade.lang.acl.ACLMessage;
@@ -35,7 +36,7 @@ public class ElfBehaviour extends CyclicBehaviour {
             reply = msg.createReply(ACLMessage.NOT_UNDERSTOOD);
             reply.setContent(msg.getContent());
         }
-        myAgent.send(reply);
+        MissionView.send(myAgent, reply);
         System.out.println("Elf answered: " + reply.getContent());
     }
 

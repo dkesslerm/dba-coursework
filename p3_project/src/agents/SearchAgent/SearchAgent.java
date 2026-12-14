@@ -1,5 +1,6 @@
 package agents.SearchAgent;
 
+import gui.MissionView;
 import jade.core.Agent;
 import policy.GridPolicy;
 
@@ -20,6 +21,7 @@ public class SearchAgent extends Agent {
             return;
         }
         System.out.println("Searcher ready");
-        addBehaviour(new SearchAgentBehaviour(this, env, new GridPolicy()));
+        // Debug window: known grid, planned path and sequence diagram
+        addBehaviour(new SearchAgentBehaviour(this, env, new GridPolicy(), MissionView.grid()));
     }
 }
