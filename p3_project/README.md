@@ -89,6 +89,8 @@ At each step the searcher reads its bumpers, runs A* on the map it knows, and ma
 
 To save requests, the position and the energy are read once and then updated locally after each move. They're read again after a rejected or lost move, and before telling Rudolph we've arrived.
 
+If the answer to an action is lost, we never send it again blindly: `DBAClient` asks DBA Lab for the last recorded action (`/actions/last`) to know whether it was applied.
+
 ## Debug window
 
 A window opens with the agents (closing it doesn't stop JADE):
@@ -99,5 +101,4 @@ A window opens with the agents (closing it doesn't stop JADE):
 
 - M2 and M3 not tested yet.
 - Energy is tracked but not used to decide anything.
-- Lost answers are only handled while the searcher moves.
 - If an agent stops, the others wait until the run expires.

@@ -3,6 +3,7 @@ package common;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,11 +13,15 @@ public class DBAClient {
     /*
         Talks to DBA Lab through its API. Shared by Santa, Rudolph and the search agent:
         each one uses the same run, but with its own agentTypeId.
+        Each environment has its own client, so one client = one participant.
     */
 
     private final HttpClient http;
     private final String api;
     private final String token;
+
+    // Id of this participant's last action whose result we know (-1: none yet)
+    private long lastActionId = -1;
 
     public DBAClient(String baseUrl, String token) {
         this.http = HttpClient.newHttpClient();
@@ -94,9 +99,17 @@ public class DBAClient {
 
     // ===== Operations of one participant: /runs/{runId}/agents/{agentTypeId}/... =====
 
-    // Reads one sensor and returns its value
+    // Reads one sensor and returns its value.
+    // A read changes nothing, so if the connection drops we can simply read again once
     public JsonObject readSensor(String runId, String agentTypeId, String sensorId) throws Exception {
-        String json = post("/runs/" + runId + "/agents/" + agentTypeId + "/perceptions/" + sensorId, null);
+        String path = "/runs/" + runId + "/agents/" + agentTypeId + "/perceptions/" + sensorId;
+        String json;
+        try {
+            json = post(path, null);
+        } catch (IOException e) {
+            System.out.println("Lost answer for " + sensorId + ", reading again");
+            json = post(path, null);
+        }
         return parse(json).getAsJsonObject("value");
     }
 
@@ -109,7 +122,51 @@ public class DBAClient {
         if (request != null) {
             body.add("request", request);
         }
+        String path = "/runs/" + runId + "/agents/" + agentTypeId + "/actions";
+        JsonObject result;
+        try {
+            result = parse(post(path, body.toString()));
+        } catch (Exception e) {
+            // Lost answer (dropped connection or 503 RESULT_UNCONFIRMED): the action may or may not
+            // have been recorded, so it must never be sent again blindly
+            if (!(e instanceof IOException) && !String.valueOf(e.getMessage()).startsWith("HTTP error 503")) {
+                throw e;
+            }
+            System.out.println("Lost answer for " + actionCode + ", checking with DBA Lab");
+            result = recover(path, body.toString());
+        }
+        lastActionId = result.get("actionId").getAsLong();
         // Each environment reads and logs the result itself
-        return parse(post("/runs/" + runId + "/agents/" + agentTypeId + "/actions", body.toString()));
+        return result;
+    }
+
+    // Finds the result of an action whose answer was lost, with GET /actions/last.
+    // We only have one action at a time, so a record newer than lastActionId is the lost one.
+    // If there is none, the action was not recorded and sending it is safe
+    private JsonObject recover(String path, String body) throws Exception {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            Thread.sleep(1000);
+            JsonObject last;
+            try {
+                last = parse(get(path + "/last"));
+            } catch (IOException e) {
+                continue;   // the connection dropped again: ask again
+            } catch (Exception e) {
+                if (!String.valueOf(e.getMessage()).startsWith("HTTP error 404")) {
+                    throw e;
+                }
+                last = null;   // 404: this participant has no action recorded at all
+            }
+            if (last == null || last.get("actionId").getAsLong() <= lastActionId) {
+                System.out.println("The action was not recorded, sending it again");
+                return parse(post(path, body));
+            }
+            if (!last.get("actionStatus").getAsString().equals("STARTED")) {
+                System.out.println("Recovered the result: " + last.get("actionStatus").getAsString());
+                return last;
+            }
+            // STARTED: DBA Lab is still processing it, ask again
+        }
+        throw new Exception("Could not get the result of the lost action");
     }
 }
