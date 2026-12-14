@@ -2,13 +2,11 @@
 
 DBA practice 3, group 302 (UGR 2026/27).
 
-Four JADE agents have to rescue 8 reindeer on a grid and bring them back to Santa's cabin. The map and the state of the mission are on the DBA Lab server, the agents only talk to each other with FIPA messages.
-
-The mission is a success when the run ends with `SUCCEEDED` / `RESCUE_DELIVERED` and Santa answers `HoHoHo!`.
+Four JADE agents rescue 8 reindeer on a grid and bring them back to Santa's cabin. The map and the mission state live on the DBA Lab server; the agents only talk to each other with FIPA messages. The mission succeeds when the run ends with `RESCUE_DELIVERED` and Santa answers `HoHoHo!`.
 
 ## How to run it
 
-You need `jade.jar` and `gson-2.11.0.jar` in `lib/`, and a `.env` file (copy `.env.example`):
+Put `jade.jar` and `gson-2.11.0.jar` in `lib/`, and create a `.env` file (copy `.env.example`):
 
 ```
 DBA_LAB_URL=http://orca.ugr.es:8080
@@ -16,24 +14,24 @@ DBA_TOKEN=<your token>
 DBA_CHALLENGE_ID=20
 ```
 
-20 is M1, 21 is M2 and 22 is M3. You also have to be on the UGR network or VPN.
+20 is M1, 21 is M2, 22 is M3. You need the UGR network or VPN.
 
-Clean and Build in NetBeans, then from the `p3_project` folder (PowerShell):
+Clean and Build in NetBeans, then from `p3_project` (PowerShell):
 
 ```powershell
 java -cp "lib\jade.jar;lib\gson-2.11.0.jar;dist\p3_project.jar" jade.Boot -local-host localhost -port 1200 -agents "elf:agents.Elf.ElfAgent;santa:agents.Santa.SantaAgent;rudolph:agents.Rudolph.RudolphAgent;searcher:agents.SearchAgent.SearchAgent"
 ```
 
+Santa's validation is random: if it's rejected, just run it again.
+
 ## Agents
 
-- **Santa** creates the run, accepts or rejects the volunteer, and checks the delivery at the end. Santa's validation is random, so if it gets rejected just launch it again.
-- **Searcher** volunteers and then moves on the grid to each reindeer and to the cabin.
+- **Santa** creates the run, accepts or rejects the volunteer, and checks the delivery.
+- **Searcher** volunteers, then walks to each reindeer and to the cabin.
 - **Rudolph** gives the destinations one by one and confirms each reindeer.
-- **Elf** translates between the searcher and Santa. It's the only one that doesn't connect to DBA Lab.
+- **Elf** translates between the searcher and Santa. It never connects to DBA Lab.
 
-Santa, Rudolph and the searcher use the same run, each with its own role (`SANTA`, `RUDOLPH`, `PRINCIPAL`). We look up the `agentTypeId` of each role in the challenge instead of hardcoding it, because it changes between maps.
-
-## Sequence
+## Protocol
 
 ```mermaid
 sequenceDiagram
@@ -44,100 +42,62 @@ sequenceDiagram
     participant L as DBA Lab
 
     S->>E: REQUEST "Bro I volunteer. En Plan"
-    E-->>S: INFORM "Rakas Joulupukki I volunteer. Kiitos"
-    S->>C: PROPOSE (translated text)
+    E-->>S: INFORM (Santa's language)
+    S->>C: PROPOSE
     C->>L: create run + validate
-    C-->>S: ACCEPT_PROPOSAL "Hyvää joulua Accepted runId=N. Nähdään pian"
+    C-->>S: ACCEPT_PROPOSAL "... runId=N ..."
     S->>E: REQUEST (translate the answer)
-    E-->>S: INFORM "Bro Accepted runId=N. En Plan"
+    E-->>S: INFORM
     S->>R: REQUEST "runId=N"
     R->>L: FIRST + read objective
     R-->>S: INFORM "REINDEER id=1 x=.. y=.."
     loop 8 reindeer
-        S->>L: sensors + moves until on the reindeer
+        S->>L: moves until on the reindeer
         S->>R: REQUEST "arrived id=k"
         R->>L: CONFIRM k + read objective
-        R-->>S: INFORM next reindeer (or "CABIN id=0 x=.. y=..")
+        R-->>S: INFORM next reindeer, or the cabin
     end
-    S->>L: sensors + moves until on the cabin
+    S->>L: moves until on the cabin
     S->>E: REQUEST "Bro I am at the cabin with all the reindeer. En Plan"
-    E-->>S: INFORM (Santa's language)
-    S->>C: REQUEST (reply to the ACCEPT_PROPOSAL)
+    E-->>S: INFORM
+    S->>C: REQUEST
     C->>L: deliver
     C-->>S: INFORM "HoHoHo!"
 ```
 
-In words: the searcher asks the elf to translate its offer and sends the PROPOSE to Santa itself. Santa creates the run and validates it. If it's rejected he answers REJECT_PROPOSAL and that's the end. If it's accepted, the searcher gets the answer translated, takes the runId and only then joins the run (reading a sensor before the validation kills the run). Then it sends the runId to Rudolph, who activates the first objective and sends its position.
+The searcher only joins the run once Santa has accepted it, because anything done before the validation makes the run fail.
 
-The searcher walks to the reindeer and tells Rudolph when it's on it. Rudolph confirms it and sends the next one. After the 8th reindeer he sends the cabin and stops. At the cabin the searcher reports to Santa (through the elf), Santa calls deliver and answers HoHoHo!.
-
-## Messages
-
-There are three kinds of conversations:
-- `rescue-mission` between the searcher and Santa (the offer and the delivery)
-- `reindeer` between the searcher and Rudolph
-- `translation-1`, `translation-2`... with the elf, a new one for each translation
-
-We always answer with `createReply()` so each conversation stays in the same thread, and we use `blockingReceive` with a `MessageTemplate` to only take the message we're waiting for.
-
-Performatives:
-- PROPOSE / ACCEPT_PROPOSAL / REJECT_PROPOSAL with Santa, because the searcher offers itself and Santa decides.
-- REQUEST / INFORM for everything else (translations, destinations, delivery).
-- FAILURE when a confirm or the delivery goes wrong.
-- NOT_UNDERSTOOD when the performative or the language is wrong. The agent then stays on the same step.
-
-Languages:
-- searcher: `Bro <body> En Plan`
-- to Santa: `Rakas Joulupukki <body> Kiitos`
-- from Santa: `Hyvää joulua <body> Nähdään pian`
-
-The elf only changes the expressions, never the body. Messages with Rudolph aren't translated, and `HoHoHo!` doesn't need the elf.
-
-## DBA Lab
-
-| Role | Actions | Sensors |
-|---|---|---|
-| SANTA | `grid.rescue.validate`, `grid.rescue.deliver` | - |
-| RUDOLPH | `grid.rescue.next-objective` with `{"kind":"FIRST"}` or `{"kind":"CONFIRM","objectiveId":N}` | `grid.rescue.objective` |
-| PRINCIPAL | `grid.move.north/east/south/west` | `grid.position`, `grid.bumpers`, `grid.energy` |
-
-`x` is the column and `y` the row from the top, so north is y - 1. The cabin is id 0.
-
-Each action answer has an `actionStatus` (was my action applied or rejected) and a `control.runStatus` (is the mission still running). They're not the same thing: an applied action can still end the run, for example with the last unit of energy. That's why we always check `runStatus`.
-
-The run can be `ACTIVE`, `SUCCEEDED`, `FAILED`, `EXPIRED` or `INTERRUPTED`. Anything other than ACTIVE closes it for all the agents. The `reasonCode` tells why:
-- `RESCUE_DELIVERED`: success
-- `RESCUE_CANDIDATE_REJECTED`: Santa's validation said no
-- `RESCUE_WRONG_POSITION`: confirm while the searcher wasn't on the reindeer
-- `RESCUE_OUT_OF_SEQUENCE`: something done in the wrong order
-- `RUN_NOT_ACTIVE` (409): action on a closed run, or before the validation
-
-Things that make the run fail: doing anything before Santa validates, entering the cabin with the last energy unit, and 5 minutes without any applied action (messages and sensor reads don't count). You can only have one active run at a time.
+- **Conversations:** `rescue-mission` (searcher ↔ Santa), `reindeer` (searcher ↔ Rudolph), and a new `translation-N` for each translation. We always answer with `createReply()` and wait with `blockingReceive` + `MessageTemplate`.
+- **Performatives:** PROPOSE / ACCEPT_PROPOSAL / REJECT_PROPOSAL with Santa (the searcher offers itself, Santa decides), REQUEST / INFORM for the rest, FAILURE when a confirm or the delivery fails, NOT_UNDERSTOOD for a wrong performative or language.
+- **Languages:** the searcher speaks `Bro ... En Plan`, Santa reads `Rakas Joulupukki ... Kiitos` and writes `Hyvää joulua ... Nähdään pian`. The elf only swaps these expressions. Rudolph and `HoHoHo!` need no translation.
 
 ## Code
 
 ```
 src/
-├── common/DBAClient    calls to DBA Lab (HTTP + JSON)
-├── policy/             A* from P2 (Position, Node, GridPolicy)
-└── agents/
-    ├── Elf/            ElfAgent, ElfBehaviour
-    ├── Santa/          SantaAgent, SantaBehaviour, SantaEnvironment
-    ├── Rudolph/        RudolphAgent, RudolphBehaviour, RudolphEnvironment, Objective
-    └── SearchAgent/    SearchAgent, SearchAgentBehaviour, SearchAgentEnvironment
+├── common/       DBAClient: HTTP calls to DBA Lab
+├── policy/       A* from P2 (Position, Node, GridPolicy)
+├── agents/       Elf, Santa, Rudolph, SearchAgent
+└── gui/          debug window
 ```
 
-We kept the same structure as P2. The Environment talks to DBA Lab and keeps the result of the last action, the Agent just creates the environment and the behaviour in `setup()`, and the Behaviour has the protocol and the decisions (a small state machine with `step`). The elf has no environment since it never connects to DBA Lab.
+Same structure as P2: the **Environment** talks to DBA Lab, the **Agent** creates the environment and the behaviour, and the **Behaviour** holds the protocol and the decisions (a small state machine on `step`).
 
 ## Navigation
 
-The searcher does one move per `action()`: it reads the position, the bumpers and the energy, checks if it's on the target, otherwise runs A* and sends the move.
+At each step the searcher reads its bumpers, runs A* on the map it knows, and makes the first move of the path. Unknown cells count as free, and the walls it finds are kept for the whole run.
 
-The walls found by the bumpers are saved in a map for the whole run, so what we saw on the way to a reindeer is reused for the next ones. Unknown cells count as free. A* (Manhattan distance) is recomputed at every step and we only take the first move, so the path changes when a new wall appears.
+To save requests, the position and the energy are read once and then updated locally after each move. They're read again after a rejected or lost move, and before telling Rudolph we've arrived.
+
+## Debug window
+
+A window opens with the agents (closing it doesn't stop JADE):
+- **left:** the grid as the searcher sees it (walls, walked cells, planned path, reindeer, target)
+- **right:** a live sequence diagram of the messages and DBA Lab calls, coloured by performative and type
 
 ## What's missing
 
-- M2 and M3 not tested yet. A* from scratch at every step and 4 HTTP calls per move will probably be too slow on big maps.
-- Energy is read but not used to decide anything.
-- Lost answers (network error or 503) are only handled while the searcher moves: it reads its position again and goes on (3 tries max). Not for Rudolph's and Santa's actions.
-- If one agent stops, the others keep waiting until the run expires.
+- M2 and M3 not tested yet.
+- Energy is tracked but not used to decide anything.
+- Lost answers are only handled while the searcher moves.
+- If an agent stops, the others wait until the run expires.
