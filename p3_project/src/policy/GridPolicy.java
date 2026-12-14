@@ -19,8 +19,9 @@ public class GridPolicy {
 
     // Returns the action code of the first move of the shortest path known so far
     public String decide(Position current, Position target, Map<Position, Boolean> known) {
-        // Open list: best f = g + h first, then the smallest g
-        PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingInt(Node::f).thenComparingInt(Node::g));
+        // Ties on f: prefer the node closest to the target (smallest h), so A* heads straight
+        // for the target instead of filling the whole rectangle between start and target
+        PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingInt(Node::f).thenComparingInt(Node::h));
         Node currentAstarNode = new Node(current, 0, manhattan(current, target), null);
         Set<Position> closed = new HashSet<>();
 
