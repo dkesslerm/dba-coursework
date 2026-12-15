@@ -19,10 +19,16 @@ DBA_CHALLENGE_ID=20
 Clean and Build in NetBeans, then from `p3_project` (PowerShell):
 
 ```powershell
-java -cp "lib\jade.jar;lib\gson-2.11.0.jar;dist\p3_project.jar" jade.Boot -local-host localhost -port 1200 -agents "elf:agents.Elf.ElfAgent;santa:agents.Santa.SantaAgent;rudolph:agents.Rudolph.RudolphAgent;searcher:agents.SearchAgent.SearchAgent"
+java -cp "lib\jade.jar;lib\gson-2.11.0.jar;dist\p3_project.jar" jade.Boot -local-host localhost -port 1200 -agents "elf:agents.elf.ElfAgent;santa:agents.santa.SantaAgent;rudolph:agents.rudolph.RudolphAgent;searcher:agents.searchagent.SearchAgent"
 ```
 
-Santa's validation is random: if it's rejected, just run it again.
+On Linux or macOS, use `/` in the paths and `:` between the jars:
+
+```bash
+java -cp "lib/jade.jar:lib/gson-2.11.0.jar:dist/p3_project.jar" jade.Boot -local-host localhost -port 1200 -agents "elf:agents.elf.ElfAgent;santa:agents.santa.SantaAgent;rudolph:agents.rudolph.RudolphAgent;searcher:agents.searchagent.SearchAgent"
+```
+
+Santa's validation is random: if it's rejected (`REJECT_PROPOSAL`), just run it again. If Santa answers `Error ...` instead, DBA Lab could not be used: check the VPN first.
 
 ## Agents
 
@@ -36,7 +42,7 @@ Each agent has a **Behaviour** (the steps and the messages) and, except the elf,
 ```mermaid
 flowchart LR
     subgraph SE["Searcher"]
-        SB["<b>SearchAgentBehaviour</b><br/>step 0: startMission()<br/>step 1: navigate() → arrive()<br/>receiveDestination()<br/>reportDelivery()<br/>askElf()"]
+        SB["<b>SearchAgentBehaviour</b><br/>step 0: volunteer()<br/>step 1: waitForSanta()<br/>step 2: waitForDestination()<br/>step 3: navigate() → arrive()<br/>step 4: waitForDelivery()<br/>reportDelivery() · askElf() · fail()"]
         SEnv["<b>SearchAgentEnvironment</b><br/>join() · sync()<br/>readBumpers() · move()<br/>known map"]
         SP["<b>GridPolicy</b><br/>decide() → A*"]
         SB --> SEnv
@@ -62,7 +68,7 @@ flowchart LR
     L[("<b>DBA Lab</b><br/>one shared run")]
 
     SB <-->|"REQUEST / INFORM<br/>translations"| EB
-    SB <-->|"PROPOSE / ACCEPT · REJECT<br/>REQUEST / INFORM HoHoHo!"| CB
+    SB <-->|"PROPOSE / ACCEPT · REJECT<br/>REQUEST / INFORM HoHoHo!<br/>CANCEL"| CB
     SB <-->|"REQUEST runId, arrived id=k<br/>INFORM next objective"| RB
 
     CEnv -->|"POST /runs<br/>grid.rescue.validate<br/>grid.rescue.deliver"| L
@@ -74,9 +80,9 @@ flowchart LR
 
 | Agent | Steps (Behaviour) | DBA Lab actions | Sensors |
 |---|---|---|---|
-| Searcher | 0: volunteer, join, get 1st destination · 1: one move per cycle, then arrive | `grid.move.north/east/south/west` | `grid.position`, `grid.bumpers`, `grid.energy` |
+| Searcher | 0: volunteer · 1: wait for Santa, join, send the runId · 2: wait for a destination · 3: one move per cycle, then arrive (back to 2, or 4 after the cabin) · 4: wait for the delivery result | `grid.move.north/east/south/west` | `grid.position`, `grid.bumpers`, `grid.energy` |
 | Elf | translates every request (never ends) | - | - |
-| Santa | 0: create the run and validate · 1: check the delivery | create the run, `grid.rescue.validate`, `grid.rescue.deliver` | - |
+| Santa | 0: create the run and validate · 1: check the delivery, or stop on CANCEL | create the run, `grid.rescue.validate`, `grid.rescue.deliver` | - |
 | Rudolph | 0: join + FIRST · 1: CONFIRM each reindeer, send the next objective | `grid.rescue.next-objective` (FIRST or CONFIRM) | `grid.rescue.objective` |
 
 ## Protocol
@@ -116,7 +122,8 @@ sequenceDiagram
 The searcher only joins the run once Santa has accepted it, because anything done before the validation makes the run fail.
 
 - **Conversations:** `rescue-mission` (searcher ↔ Santa), `reindeer` (searcher ↔ Rudolph), and a new `translation-N` for each translation. We always answer with `createReply()` and wait with `blockingReceive` + `MessageTemplate`.
-- **Performatives:** PROPOSE / ACCEPT_PROPOSAL / REJECT_PROPOSAL with Santa (the searcher offers itself, Santa decides), REQUEST / INFORM for the rest, FAILURE when a confirm or the delivery fails, NOT_UNDERSTOOD for a wrong performative or language.
+- **Performatives:** PROPOSE / ACCEPT_PROPOSAL / REJECT_PROPOSAL with Santa (the searcher offers itself, Santa decides), REQUEST / INFORM for the rest, FAILURE when Santa or Rudolph has an error or an action fails, CANCEL when the searcher has to stop after being accepted, NOT_UNDERSTOOD for a wrong performative or language.
+- **When something fails:** if the searcher has to stop after Santa accepted it (Rudolph sent a FAILURE, the network keeps failing, the run ended), it sends CANCEL to Santa. Santa then stops and closes the run if it's still active, so we don't have to wait for it to expire.
 - **Languages:** the searcher speaks `Bro ... En Plan`, Santa reads `Rakas Joulupukki ... Kiitos` and writes `Hyvää joulua ... Nähdään pian`. The elf only swaps these expressions. Rudolph and `HoHoHo!` need no translation.
 
 ## Code
@@ -125,7 +132,7 @@ The searcher only joins the run once Santa has accepted it, because anything don
 src/
 ├── common/       DBAClient: HTTP calls to DBA Lab
 ├── policy/       A* from P2 (Position, Node, GridPolicy)
-├── agents/       Elf, Santa, Rudolph, SearchAgent
+├── agents/       elf, santa, rudolph, searchagent
 └── gui/          debug window
 ```
 
