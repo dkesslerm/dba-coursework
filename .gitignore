@@ -1,0 +1,11 @@
+# Libraries are local to each machine
+lib/*.jar
+*.jar
+
+# Personal secrets
+.env
+
+# NetBeans personal settings and build output
+nbproject/private/
+build/
+dist/
