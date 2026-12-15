@@ -1,4 +1,4 @@
-package agents.Elf;
+package agents.elf;
 
 import jade.core.Agent;
 
@@ -11,6 +11,6 @@ public class ElfAgent extends Agent {
     @Override
     protected void setup() {
         System.out.println("Elf ready to translate");
-        addBehaviour(new ElfBehaviour(this));
+        addBehaviour(new ElfBehaviour());
     }
 }

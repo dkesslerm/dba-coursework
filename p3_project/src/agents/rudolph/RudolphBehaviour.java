@@ -1,7 +1,6 @@
-package agents.Rudolph;
+package agents.rudolph;
 
 import gui.MissionView;
-import jade.core.Agent;
 import jade.core.behaviours.Behaviour;
 import jade.lang.acl.ACLMessage;
 import jade.lang.acl.MessageTemplate;
@@ -23,8 +22,7 @@ public class RudolphBehaviour extends Behaviour {
     // The objective Rudolph sent last (the one to confirm)
     private Objective current;
 
-    public RudolphBehaviour(Agent agent, RudolphEnvironment env) {
-        super(agent);
+    public RudolphBehaviour(RudolphEnvironment env){
         this.env = env;
     }
 

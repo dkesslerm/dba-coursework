@@ -1,4 +1,4 @@
-package agents.Rudolph;
+package agents.rudolph;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

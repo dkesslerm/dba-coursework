@@ -1,4 +1,4 @@
-package agents.Rudolph;
+package agents.rudolph;
 
 import jade.core.Agent;
 
@@ -18,6 +18,6 @@ public class RudolphAgent extends Agent {
             return;
         }
         System.out.println("Rudolph ready");
-        addBehaviour(new RudolphBehaviour(this, env));
+        addBehaviour(new RudolphBehaviour(env));
     }
 }

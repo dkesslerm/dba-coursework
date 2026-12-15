@@ -1,4 +1,4 @@
-package agents.Elf;
+package agents.elf;
 
 import gui.MissionView;
 import jade.core.Agent;
@@ -9,10 +9,6 @@ public class ElfBehaviour extends CyclicBehaviour {
     /*
         Waits for a translation request, translates it and replies.
     */
-
-    public ElfBehaviour(Agent agent) {
-        super(agent);
-    }
 
     @Override
     public void action() {
