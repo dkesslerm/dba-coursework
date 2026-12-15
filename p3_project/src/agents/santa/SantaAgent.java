@@ -1,4 +1,4 @@
-package agents.Santa;
+package agents.santa;
 
 import jade.core.Agent;
 
@@ -20,7 +20,7 @@ public class SantaAgent extends Agent {
             return;
         }
         System.out.println("Santa ready");
-        addBehaviour(new SantaBehaviour(this, env));
+        addBehaviour(new SantaBehaviour(env));
     }
 
     // Closes the run if Santa ends while it is still active (e.g. after an error)

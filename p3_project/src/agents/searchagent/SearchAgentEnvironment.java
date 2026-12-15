@@ -1,4 +1,4 @@
-package agents.SearchAgent;
+package agents.searchagent;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

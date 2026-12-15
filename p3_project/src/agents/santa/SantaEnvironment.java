@@ -1,4 +1,4 @@
-package agents.Santa;
+package agents.santa;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

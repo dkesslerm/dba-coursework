@@ -1,4 +1,4 @@
-package agents.Rudolph;
+package agents.rudolph;
 
 // The active objective read from DBA Lab: a reindeer or the cabin (id 0)
 public record Objective(String kind, int id, int x, int y) {
