@@ -1,9 +1,8 @@
-package agents.SearchAgent;
+package agents.searchagent;
 
 import gui.GridView;
 import gui.MissionView;
 import jade.core.AID;
-import jade.core.Agent;
 import jade.core.behaviours.Behaviour;
 import jade.lang.acl.ACLMessage;
 import jade.lang.acl.MessageTemplate;
@@ -11,11 +10,14 @@ import policy.GridPolicy;
 import policy.Position;
 
 public class SearchAgentBehaviour extends Behaviour {
-    /*
-        Step 0: volunteers to Santa through the elf, joins the run and gives the runId to Rudolph.
-        Step 1: navigates to the current destination, one move per cycle (see -> decide -> act).
-                On arrival: tells Rudolph (reindeer) and gets the next destination,
-                or reports the delivery to Santa through the elf (cabin).
+       /*
+        Step 0: volunteers to Santa through the elf.
+        Step 1: waits for Santa's answer, joins the run and gives the runId to Rudolph.
+        Step 2: waits for Rudolph's next destination.
+        Step 3: navigates to the destination, one move per cycle (see -> decide -> act).
+                On arrival at a reindeer: tells Rudolph and goes back to step 2.
+                On arrival at the cabin: reports the delivery to Santa through the elf.
+        Step 4: waits for Santa's answer to the delivery.
     */
 
     private final SearchAgentEnvironment env;
@@ -40,8 +42,10 @@ public class SearchAgentBehaviour extends Behaviour {
     // Network errors in a row during the navigation
     private int errors = 0;
 
-    public SearchAgentBehaviour(Agent agent, SearchAgentEnvironment env, GridPolicy policy, GridView view) {
-        super(agent);
+    // True from Santa's acceptance until the delivery report: he is waiting for us
+    private boolean santaWaits = false;
+
+    public SearchAgentBehaviour(SearchAgentEnvironment env, GridPolicy policy, GridView view) {
         this.env = env;
         this.policy = policy;
         this.view = view;
@@ -51,15 +55,18 @@ public class SearchAgentBehaviour extends Behaviour {
     public void action() {
         try {
             switch (step) {
-                case 0 -> startMission();
-                case 1 -> navigate();
+                case 0 -> volunteer();
+                case 1 -> waitForSanta();
+                case 2 -> waitForDestination();
+                case 3 -> navigate();
+                case 4 -> waitForDelivery();
             }
             errors = 0;
         } catch (Exception e) {
             // While moving, a lost answer is not fatal: the next cycle reads the position again,
             // so we see if the last move was applied and never replay it blindly.
             // Wait a bit first: DBA Lab may still be busy with the last move (409 RUN_BUSY)
-            if (step == 1 && errors < 3) {
+            if (step == 3 && errors < 3) {
                 errors++;
                 System.out.println("Searcher network error, trying again : " + e.getMessage());
                 try {
@@ -68,15 +75,13 @@ public class SearchAgentBehaviour extends Behaviour {
                 }
                 return;
             }
-            System.out.println("Searcher error : " + e.getMessage());
-            finish();
+            fail("error : " + e.getMessage());
         }
     }
 
-    // ===== Step 0: volunteer, then get the first destination =====
-
-    private void startMission() throws Exception {
-        // 1. Volunteer: translate, then propose to Santa
+    // ===== Step 0: volunteer=====
+    private void volunteer() {
+        // translate, then propose to Santa
         String proposal = askElf("Bro I volunteer. En Plan");
         if (proposal == null) {
             finish();
@@ -89,35 +94,54 @@ public class SearchAgentBehaviour extends Behaviour {
         propose.setContent(proposal);
         MissionView.send(myAgent, propose);
         System.out.println("Searcher proposed: " + proposal);
+        step = 1;
+    }
 
-        // 2. Santa's answer, translated before acting on it
+    // ===== Step 1: Santa's answer, join the run, send RunId to Rudolph
+    private void waitForSanta() throws Exception {
         santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
         String answer = askElf(santaMessage.getContent());
         System.out.println("Santa says: " + answer);
-        if (santaMessage.getPerformative() != ACLMessage.ACCEPT_PROPOSAL || answer == null) {
-            System.out.println("Not accepted, end of the mission");
-            finish();
+        //if santa doesn't accept or Elf translation faulty (=null) fail!
+        santaWaits = santaMessage.getPerformative() == ACLMessage.ACCEPT_PROPOSAL;
+        if (!santaWaits || answer == null) {
+            fail("not accepted, end of the mission");
             return;
         }
         // "Bro Accepted runId=4839. En Plan" -> "4839"
         String runId = answer.replaceAll(".*runId=(\\d+).*", "$1");
 
-        // 3. Join the run (only now: reading a sensor before the validation makes the run fail)
+        // Join the run (only now: reading a sensor before the validation makes the run fail)
         env.join(runId);
 
-        // 4. Give the runId to Rudolph and get the first destination
+        // Give the runId to Rudolph and get the first destination
         ACLMessage toRudolph = new ACLMessage(ACLMessage.REQUEST);
         toRudolph.addReceiver(new AID("rudolph", AID.ISLOCALNAME));
         toRudolph.setConversationId("reindeer");
         toRudolph.setContent("runId=" + runId);
         MissionView.send(myAgent, toRudolph);
-
-        if (receiveDestination()) {
-            step = 1;
-        }
+        step = 2;
     }
 
-    // ===== Step 1: one move towards the destination (see -> decide -> act) =====
+    // ===== Step 2: wait for Rudolph to send destination (all of them)
+
+    private void waitForDestination() {
+        rudolphMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("reindeer"));
+        String text = rudolphMessage.getContent();
+        System.out.println("Rudolph says: " + text);
+        if (rudolphMessage.getPerformative() != ACLMessage.INFORM) {
+            fail("Rudolph gave no destination : " + text);
+            return;
+        }
+        // e.g. "REINDEER id=1 x=20 y=58"
+        targetKind = text.split(" ")[0];
+        targetId = valueOf(text, "id");
+        target = new Position(valueOf(text, "x"), valueOf(text, "y"));
+        movesAtStart = moves;
+        step = 3;
+    }
+
+    // ===== Step 3: A* from P2
 
     private void navigate() throws Exception {
         // See: the position and the energy are tracked locally. They are read from DBA Lab
@@ -149,9 +173,21 @@ public class SearchAgentBehaviour extends Behaviour {
         MissionView.moving("searcher", "moving to " + destination + " | " + (moves - movesAtStart)
                 + " moves | energy " + env.getRemainingEnergy());
         if (!active) {
-            System.out.println("End of run : " + env.getLastStatus() + " (" + env.getLastReason() + ")");
-            finish();
+            fail("end of run : " + env.getLastStatus() + " (" + env.getLastReason() + ")");
         }
+    }
+
+    // ===== Step 4: Santa's answer to the delivery =====
+
+    private void waitForDelivery() {
+        santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
+        // "HoHoHo!" has no expressions, so it is understood without the elf
+        if (santaMessage.getContent().equals("HoHoHo!")) {
+            System.out.println("Santa says: HoHoHo! Mission complete");
+        } else {
+            System.out.println("Santa says: " + askElf(santaMessage.getContent()));
+        }
+        finish();
     }
 
     // ===== Arrival =====
@@ -162,7 +198,6 @@ public class SearchAgentBehaviour extends Behaviour {
 
         if (targetKind.equals("CABIN")) {
             reportDelivery();
-            finish();
             return;
         }
 
@@ -172,44 +207,23 @@ public class SearchAgentBehaviour extends Behaviour {
         ACLMessage arrived = rudolphMessage.createReply(ACLMessage.REQUEST);
         arrived.setContent("arrived id=" + targetId);
         MissionView.send(myAgent, arrived);
-        if (!receiveDestination()) {
-            finish();
-        }
-    }
-
-    // Waits for Rudolph's answer and reads the new destination. Returns false on failure
-    private boolean receiveDestination() {
-        rudolphMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("reindeer"));
-        String text = rudolphMessage.getContent();
-        System.out.println("Rudolph says: " + text);
-        if (rudolphMessage.getPerformative() != ACLMessage.INFORM) {
-            return false;
-        }
-        // e.g. "REINDEER id=1 x=20 y=58"
-        targetKind = text.split(" ")[0];
-        targetId = valueOf(text, "id");
-        target = new Position(valueOf(text, "x"), valueOf(text, "y"));
-        movesAtStart = moves;
-        return true;
+        step = 2;
     }
 
     // At the cabin: reports the delivery to Santa, in the same conversation as his acceptance
     private void reportDelivery() {
         String report = askElf("Bro I am at the cabin with all the reindeer. En Plan");
+        if (report == null) {
+            fail("the elf did not translate the report");
+            return;
+        }
         ACLMessage request = santaMessage.createReply(ACLMessage.REQUEST);
         request.setContent(report);
         MissionView.send(myAgent, request);
         System.out.println("Searcher reported: " + report);
-
-        santaMessage = myAgent.blockingReceive(MessageTemplate.MatchConversationId("rescue-mission"));
-        // "HoHoHo!" has no expressions, so it is understood without the elf
-        if (santaMessage.getContent().equals("HoHoHo!")) {
-            System.out.println("Santa says: HoHoHo! Mission complete");
-        } else {
-            System.out.println("Santa says: " + askElf(santaMessage.getContent()));
-        }
+        santaWaits = false;   // Santa now answers, he is no longer waiting for us
+        step = 4;
     }
-
     // ===== Helpers =====
 
     // Asks the elf to translate a text, returns null if the elf did not understand
@@ -230,6 +244,23 @@ public class SearchAgentBehaviour extends Behaviour {
         }
         System.out.println("The elf did not understand: " + text);
         return null;
+    }
+
+    // ===== Failure =====
+
+    // Stops the mission. If Santa accepted, he is told, so he closes the run
+    // instead of waiting for a report that will never come
+    private void fail(String reason) {
+        System.out.println("Searcher stops : " + reason);
+        if (santaWaits) {
+            ACLMessage cancel = santaMessage.createReply(ACLMessage.CANCEL);
+            String text = askElf("Bro Cancel En Plan");   // null if the elf cannot help
+            if (text != null) {
+                cancel.setContent(text);
+            }
+            MissionView.send(myAgent, cancel);
+        }
+        finish();
     }
 
     // Reads a number from Rudolph's message, e.g. valueOf("REINDEER id=1 x=20 y=58", "x") -> 20
