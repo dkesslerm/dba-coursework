@@ -1,7 +1,6 @@
-package agents.Santa;
+package agents.santa;
 
 import gui.MissionView;
-import jade.core.Agent;
 import jade.core.behaviours.Behaviour;
 import jade.lang.acl.ACLMessage;
 import jade.lang.acl.MessageTemplate;
@@ -19,8 +18,7 @@ public class SantaBehaviour extends Behaviour {
     // The volunteer's proposal, kept to answer in the same conversation
     private ACLMessage proposal;
 
-    public SantaBehaviour(Agent agent, SantaEnvironment env) {
-        super(agent);
+    public SantaBehaviour(SantaEnvironment env) {
         this.env = env;
     }
 
@@ -79,6 +77,13 @@ public class SantaBehaviour extends Behaviour {
         ACLMessage msg = myAgent.blockingReceive(
                 MessageTemplate.MatchConversationId(proposal.getConversationId()));
         System.out.println("Santa received: " + msg.getContent());
+
+        // The search agent had a problem: nothing more will come, so Santa ends and closes the run
+        if (msg.getPerformative() == ACLMessage.CANCEL) {
+            System.out.println("Santa: the mission was cancelled");
+            finish();   // takeDown will close the run if it is still active
+            return;
+        }
 
         if (msg.getPerformative() != ACLMessage.REQUEST || !isSantaLanguage(msg.getContent())) {
             ACLMessage reply = msg.createReply(ACLMessage.NOT_UNDERSTOOD);
